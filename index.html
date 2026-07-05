@@ -1,0 +1,267 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Dashboard (Realtime) สรุปผลสำรวจความเห็นหลังการสัมมนา</title>
+<link href="https://fonts.googleapis.com/css2?family=Sarabun:wght@300;400;500;600;700&family=Prompt:wght@500;600;700&display=swap" rel="stylesheet">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.min.js"></script>
+<style>
+  :root{
+    --bg:#0f172a; --card:#1e293b; --card2:#273449;
+    --accent:#38bdf8; --accent2:#818cf8; --accent3:#fbbf24; --accent4:#34d399;
+    --text:#e2e8f0; --muted:#94a3b8; --border:#334155;
+  }
+  *{box-sizing:border-box;margin:0;padding:0}
+  body{font-family:'Sarabun',sans-serif;background:linear-gradient(160deg,#0f172a,#1e1b4b);color:var(--text);padding:28px;line-height:1.6}
+  h1,h2,h3{font-family:'Prompt',sans-serif;font-weight:600}
+  .wrap{max-width:1240px;margin:0 auto}
+  header{text-align:center;margin-bottom:20px}
+  header h1{font-size:26px;background:linear-gradient(90deg,var(--accent),var(--accent2));-webkit-background-clip:text;background-clip:text;color:transparent}
+  header p{color:var(--muted);margin-top:6px;font-size:14px}
+  .statusbar{display:flex;justify-content:center;align-items:center;gap:14px;margin-bottom:24px;flex-wrap:wrap;font-size:13px;color:var(--muted)}
+  .live{display:inline-flex;align-items:center;gap:6px}
+  .pulse{width:9px;height:9px;border-radius:50%;background:var(--accent4);box-shadow:0 0 0 0 rgba(52,211,153,.7);animation:pulse 1.8s infinite}
+  .pulse.off{background:#f87171;animation:none}
+  @keyframes pulse{0%{box-shadow:0 0 0 0 rgba(52,211,153,.6)}70%{box-shadow:0 0 0 10px rgba(52,211,153,0)}100%{box-shadow:0 0 0 0 rgba(52,211,153,0)}}
+  button{font-family:'Prompt';background:var(--card2);color:var(--text);border:1px solid var(--border);border-radius:10px;padding:7px 16px;cursor:pointer;font-size:13px;transition:.15s}
+  button:hover{border-color:var(--accent);color:var(--accent)}
+  .kpis{display:grid;grid-template-columns:repeat(4,1fr);gap:16px;margin-bottom:26px}
+  .kpi{background:var(--card);border:1px solid var(--border);border-radius:16px;padding:20px;position:relative;overflow:hidden}
+  .kpi::before{content:"";position:absolute;top:0;left:0;width:4px;height:100%;background:var(--accent)}
+  .kpi:nth-child(2)::before{background:var(--accent2)}
+  .kpi:nth-child(3)::before{background:var(--accent3)}
+  .kpi:nth-child(4)::before{background:var(--accent4)}
+  .kpi .num{font-family:'Prompt';font-size:34px;font-weight:700}
+  .kpi .lbl{color:var(--muted);font-size:13px;margin-top:2px}
+  .grid{display:grid;grid-template-columns:1fr 1fr;gap:20px;margin-bottom:22px}
+  .card{background:var(--card);border:1px solid var(--border);border-radius:16px;padding:22px}
+  .card h2{font-size:16px;margin-bottom:16px;display:flex;align-items:center;gap:8px}
+  .card h2 .dot{width:9px;height:9px;border-radius:50%;background:var(--accent)}
+  .chart-box{position:relative;height:290px}
+  .full{grid-column:1/-1}
+  table{width:100%;border-collapse:collapse;font-size:13px}
+  th,td{text-align:left;padding:10px 12px;border-bottom:1px solid var(--border);vertical-align:top}
+  th{color:var(--accent);font-family:'Prompt';font-weight:600;font-size:12px;position:sticky;top:0;background:var(--card)}
+  tr:hover td{background:var(--card2)}
+  .name{white-space:nowrap;font-weight:500}
+  .id{color:var(--muted);font-size:12px}
+  .table-scroll{max-height:520px;overflow:auto;border-radius:12px}
+  .banner{background:#422006;border:1px solid #b45309;color:#fbbf24;padding:12px 16px;border-radius:12px;margin-bottom:20px;font-size:13px;display:none}
+  footer{text-align:center;color:var(--muted);font-size:12px;margin-top:26px}
+  @media(max-width:900px){.kpis{grid-template-columns:repeat(2,1fr)}.grid{grid-template-columns:1fr}}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <h1>สรุปผลสำรวจความเห็นหลังการสัมมนา</h1>
+    <p>อุปสรรคเชิงนโยบายต่อการศึกษาไทย · สาเหตุ · แนวทางแก้ไข</p>
+  </header>
+
+  <div id="banner" class="banner"></div>
+
+  <div class="statusbar">
+    <span class="live"><span id="pulse" class="pulse"></span> <span id="liveText">กำลังเชื่อมต่อ…</span></span>
+    <span>อัปเดตล่าสุด: <b id="updated">—</b></span>
+    <button onclick="loadData()">↻ รีเฟรชเดี๋ยวนี้</button>
+  </div>
+
+  <div class="kpis">
+    <div class="kpi"><div class="num" id="kTotal">—</div><div class="lbl">ผู้ตอบแบบสำรวจ</div></div>
+    <div class="kpi"><div class="num" id="kGroups">—</div><div class="lbl">กลุ่มอุปสรรคหลัก</div></div>
+    <div class="kpi"><div class="num" id="kWorkload">—</div><div class="lbl">ชี้ถึงภาระงาน/เอกสารครู</div></div>
+    <div class="kpi"><div class="num" id="kTop">—</div><div class="lbl">อุปสรรคที่พบมากสุด</div></div>
+  </div>
+
+  <div class="grid">
+    <div class="card">
+      <h2><span class="dot"></span>อุปสรรคเชิงนโยบาย (จำแนกกลุ่มอัตโนมัติ)</h2>
+      <div class="chart-box"><canvas id="c1"></canvas></div>
+    </div>
+    <div class="card">
+      <h2><span class="dot"></span>สาเหตุของปัญหา</h2>
+      <div class="chart-box"><canvas id="c2"></canvas></div>
+    </div>
+  </div>
+
+  <div class="grid">
+    <div class="card">
+      <h2><span class="dot"></span>แนวทางแก้ไขที่ถูกเสนอ</h2>
+      <div class="chart-box"><canvas id="c3"></canvas></div>
+    </div>
+    <div class="card">
+      <h2><span class="dot"></span>ความเคลื่อนไหวการตอบกลับ (ตามเวลา)</h2>
+      <div class="chart-box"><canvas id="c4"></canvas></div>
+    </div>
+  </div>
+
+  <div class="card full">
+    <h2><span class="dot"></span>ตารางความเห็นรายบุคคล (<span id="rowCount">0</span> คน)</h2>
+    <div class="table-scroll">
+      <table id="tbl">
+        <thead><tr>
+          <th>ชื่อ-สกุล</th><th>นโยบายที่เป็นอุปสรรค</th><th>สาเหตุ</th><th>แนวทางแก้ไข</th>
+        </tr></thead>
+        <tbody></tbody>
+      </table>
+    </div>
+  </div>
+
+  <footer>ดึงข้อมูลสดจาก Google Sheet ผ่าน Apps Script Web App · จัดหมวดหมู่อัตโนมัติด้วยคีย์เวิร์ด · รีเฟรชอัตโนมัติทุก 60 วินาที</footer>
+</div>
+
+<script>
+/* ============================================================
+   1) วาง URL ของ Web App (ลงท้าย /exec) ที่ได้จากการ Deploy Code.gs
+   ============================================================ */
+const GAS_URL = "https://script.google.com/macros/s/AKfycbwB6qxMjjGb3t3TlegzKvYMzNjOO20G4y8MoF1sU-NYwKlAVqSd7YcAl2EbVAolUWtz/exec";
+
+const AUTO_REFRESH_MS = 60000; // 60 วินาที
+
+/* ---- ข้อมูลสำรอง (ใช้ตอนยังไม่ได้ตั้งค่า GAS_URL เพื่อดูหน้าตา) ---- */
+const FALLBACK = [
+ {time:"5/7/2026, 14:48:56",name:"นางสาวโชติกา ใจโชติ",id:"6832912115",ob:"ระบบเส้นสาย และระบบพรรคพวก",cause:"ยึดประโยชน์ส่วนตนเป็นหลัก",sol:"เปิดช่องทางการตรวจสอบที่โปร่งใส"},
+ {time:"5/7/2026, 14:51:11",name:"ว่าที่ ร.ต.สุทัตร์ แก้ววิชัย",id:"6832912109",ob:"ลดเวลาเรียน เพิ่มเวลารู้ / แจกแท็บเล็ต เป็นการโฆษณามากกว่าการแก้ปัญหาจริง",cause:"ผู้กำหนดนโยบายไม่มีความรู้ความสามารถ ใช้นโยบายเป็นเครื่องมือหาเสียง",sol:"เลือกตั้งผู้ดำรงตำแหน่งแทนการสรรหา ประเมินตรวจสอบอย่างเป็นระบบ"},
+ {time:"5/7/2026, 14:52:04",name:"นายนนทพัทธ์ หิรัญเรือง",id:"6832912101",ob:"นโยบายบูรณาการที่เพิ่มงานนอกภารกิจ ซ้ำซ้อนซ้ำซาก",cause:"ขาดการประสานงานระหว่างหน่วยงาน มุ่งตัวชี้วัดเชิงปริมาณ",sol:"ลดภาระงานที่ไม่เกี่ยวกับการสอน เลือกกิจกรรมตามบริบทพื้นที่"},
+ {time:"5/7/2026, 14:52:51",name:"นายภูธร พวงสี",id:"6832912105",ob:"นโยบายลดภาระงานครู",cause:"นโยบายมาก เร่งด่วน ไม่สอดคล้องกับสถานศึกษา",sol:"กำหนดนโยบายจากงานจริง รับฟังความเห็นครูและผู้บริหาร"},
+ {time:"5/7/2026, 14:54:50",name:"รัชตวรรณ นามวงศ์",id:"6832912119",ob:"นโยบายคืนเวลาให้ครูเพื่อคืนอนาคตให้เด็ก",cause:"ยังมีงานเร่งด่วนจากเขตเข้ามาตลอด นโยบายล้นมือ",sol:"เปิดโอกาสให้โรงเรียนเลือกตามบริบท ปฏิเสธ/ชะลอโครงการที่ไม่จำเป็นได้"},
+ {time:"5/7/2026, 14:55:01",name:"นางสาวรัตน์ธิดา ศรีมาศ",id:"6832912120",ob:"นโยบายที่เน้นตัวชี้วัดและผลสัมฤทธิ์มากกว่าการเรียนรู้",cause:"ให้ความสำคัญกับตัวเลขเชิงปริมาณมากกว่าคุณภาพ",sol:"ลดน้ำหนักตัวชี้วัด เน้นคุณภาพการเรียนรู้ ประเมินหลากหลาย"},
+ {time:"5/7/2026, 14:56:09",name:"นายศรายุทธ เมฆกัลจาย",id:"6832912107",ob:"การรายงานข้อมูลที่ซ้ำซ้อน",cause:"ต่างคนต่างเก็บข้อมูล ฐานข้อมูลแยกจากกัน ไม่เชื่อมโยง",sol:"ทำ Data Integration และ Single Source of Truth กรอกครั้งเดียว"},
+ {time:"5/7/2026, 14:57:23",name:"นายพชรกฤต สฤษฏ์เศรษฐการ",id:"6832912103",ob:"นโยบายการผลิตครูเกินความต้องการ",cause:"ผลิตครูเกินความต้องการ สวนทางอัตราการเกิด บัณฑิตไม่มีงานทำ",sol:"จำกัดโควตาการผลิตตามบริบทท้องถิ่น รับรองการมีงานทำ"},
+ {time:"5/7/2026, 14:58:04",name:"นางสาวสุทธิดา ทองอินทร์",id:"6832912127",ob:"คืนเวลาให้ครูฯ เจตนาดีแต่ยังไม่เกิดผล ครูยังมีงานเอกสาร/ธุรการมาก",cause:"งานหลายด้านตกที่ครู ยังไม่เพิ่มบุคลากรสนับสนุน",sol:"เพิ่มบุคลากรธุรการ ลดรายงานซ้ำซ้อน ใช้ระบบดิจิทัลเชื่อมข้อมูล รับฟังครู"},
+ {time:"5/7/2026, 14:59:19",name:"นางสาวสใบแพร มารมย์",id:"68329121123",ob:"นโยบายการประเมิน ตรวจสอบ และการประกันคุณภาพต่างๆ",cause:"ต้องทำเอกสารจำนวนมาก ดึงครูออกจากห้องเรียน",sol:"ลดการประเมินตรวจสอบที่ซ้ำซ้อน คืนครูสู่ห้องเรียน"},
+ {time:"5/7/2026, 15:00:13",name:"นางสาวกีรติกาล สาวันดี",id:"6832912113",ob:"ประเมิน/รายงานผลละเอียดยิบ แฟ้มประเมิน และสั่งการเหมาเข่งทั้งประเทศ",cause:"คิดจากบนลงล่าง ไม่ลงหน้างานจริง เน้นภาพลักษณ์ ไม่ไว้วางใจครู",sol:"คืนครูสู่ห้องเรียน ยุบรวมการประเมิน กระจายอำนาจและยืดหยุ่นหลักสูตร"}
+];
+
+/* ============================================================
+   2) ตัวจัดหมวดอัตโนมัติด้วยคีย์เวิร์ด (ทำงานกับข้อมูลใหม่ที่เข้ามาด้วย)
+   ============================================================ */
+function classify(text, rules){
+  text = text || "";
+  for (const [label, re] of rules){ if(re.test(text)) return label; }
+  return "อื่นๆ";
+}
+const OB_RULES = [
+ ["ระบบเส้นสาย/ธรรมาภิบาล", /เส้นสาย|พรรคพวก|ทุจริต|โปร่งใส/],
+ ["การผลิตครูเกินความต้องการ", /ผลิตครู|บัณฑิตครู|เกินความต้องการ/],
+ ["นโยบายประชานิยม/หาเสียง", /แท็บเล็ต|เท็บเล็ต|ลดเวลาเรียน|โฆษณา|หาเสียง|ประชานิยม/],
+ ["ตัวชี้วัด/ผลสัมฤทธิ์", /ตัวชี้วัด|ผลสัมฤทธิ์|สอบระดับชาติ/],
+ ["รายงานข้อมูลซ้ำซ้อน", /ซ้ำซ้อน|ซ้ำซาก|บูรณาการ|รายงานข้อมูล/],
+ ["ภาระงาน/เอกสาร & การประเมิน", /ประเมิน|ประกันคุณภาพ|เอกสาร|ภาระงาน|ธุรการ|คืนเวลา|คืนครู|แฟ้ม|ตรวจสอบ/],
+];
+const CAUSE_RULES = [
+ ["คิดจากบนลงล่าง/ไม่เข้าใจหน้างาน", /บนลงล่าง|ห้องแอร์|ไม่ลงหน้างาน|ไม่ลงมาสัมผัส|ไม่มีความรู้|ไม่ไว้วางใจ|หาเสียง/],
+ ["ฐานข้อมูลแยก ไม่เชื่อมโยง", /ฐานข้อมูล|แยกจากกัน|ไม่เชื่อมโยง|ต่างคนต่างเก็บ/],
+ ["ผลิต-อุปสงค์ไม่สมดุล", /เกินความต้องการ|อัตราการเกิด|ไม่มีงานทำ|ผลิตครูเกิน/],
+ ["เน้นปริมาณ/ตัวเลขมากกว่าคุณภาพ", /ปริมาณ|ตัวเลข|ตัวชี้วัด|ภาพลักษณ์/],
+ ["นโยบายล้นมือ/เร่งด่วน", /เร่งด่วน|นโยบายมาก|ล้นมือ|ต่อเนื่อง|หลายด้าน|ตลอดเวลา/],
+ ["ยึดผลประโยชน์ส่วนตน", /ประโยชน์ส่วนตน/],
+];
+const SOL_RULES = [
+ ["บูรณาการข้อมูล (Single Source)", /Data Integration|Single Source|บูรณาการข้อมูล|เชื่อม.*ข้อมูล|กรอก.*ครั้งเดียว|ดิจิทัล/],
+ ["ความโปร่งใส/ตรวจสอบได้", /โปร่งใส|เลือกตั้ง/],
+ ["จำกัดการผลิตครู", /โควต้า|โควตา|จำกัด.*ผลิต|จำกัดจำนวนบัณฑิต|รับรอง.*งานทำ/],
+ ["รับฟังครู & กระจายอำนาจ", /รับฟัง|กระจายอำนาจ|ให้อำนาจโรงเรียน|ตามบริบท|เลือก/],
+ ["ปรับการประเมินเน้นคุณภาพ", /คุณภาพการเรียนรู้|ประเมิน.*หลากหลาย|ผลลัพธ์ที่เกิดกับ|เน้นคุณภาพ/],
+ ["คืนครูสู่ห้องเรียน/ลดภาระ", /คืนครู|ห้องเรียน|ลดภาระ|ลดการประเมิน|ยุบรวม|ลดงาน|ลดการรายงาน|บุคลากรธุรการ/],
+];
+
+/* ============================================================
+   3) การเรนเดอร์
+   ============================================================ */
+const palette=['#38bdf8','#818cf8','#fbbf24','#34d399','#f472b6','#fb923c','#a78bfa'];
+Chart.defaults.color='#94a3b8';
+Chart.defaults.font.family="'Sarabun',sans-serif";
+const charts = {};
+
+function tally(rows, field, rules){
+  const m = {};
+  rows.forEach(r=>{ const c = classify(r[field], rules); m[c]=(m[c]||0)+1; });
+  return Object.fromEntries(Object.entries(m).sort((a,b)=>b[1]-a[1]));
+}
+function makeChart(id, type, obj, opts){
+  if(charts[id]) charts[id].destroy();
+  const cfg = {type,
+    data:{labels:Object.keys(obj),datasets:[{data:Object.values(obj),
+      backgroundColor:palette,borderColor:'#1e293b',borderWidth:type==='doughnut'?2:0,borderRadius:type==='bar'?6:0}]},
+    options:Object.assign({responsive:true,maintainAspectRatio:false},opts)};
+  charts[id]=new Chart(document.getElementById(id),cfg);
+}
+
+function render(rows){
+  const ob    = tally(rows,'ob',OB_RULES);
+  const cause = tally(rows,'cause',CAUSE_RULES);
+  const sol   = tally(rows,'sol',SOL_RULES);
+
+  // KPIs
+  document.getElementById('kTotal').textContent   = rows.length;
+  document.getElementById('kGroups').textContent  = Object.keys(ob).length;
+  const workload = rows.filter(r=>classify(r.ob,OB_RULES)==="ภาระงาน/เอกสาร & การประเมิน").length;
+  document.getElementById('kWorkload').textContent= workload+" / "+rows.length;
+  document.getElementById('kTop').textContent     = Object.keys(ob)[0] || "—";
+  document.getElementById('kTop').style.fontSize  = "17px";
+
+  // Charts
+  makeChart('c1','doughnut',ob,   {cutout:'55%',plugins:{legend:{position:'right',labels:{boxWidth:12,padding:8,font:{size:11}}}}});
+  makeChart('c2','doughnut',cause,{cutout:'55%',plugins:{legend:{position:'right',labels:{boxWidth:12,padding:8,font:{size:11}}}}});
+  makeChart('c3','bar',sol,       {indexAxis:'y',plugins:{legend:{display:false}},scales:{x:{ticks:{stepSize:1},grid:{color:'#334155'}},y:{ticks:{font:{size:11}},grid:{display:false}}}});
+
+  // timeline (สะสมตามลำดับการตอบ)
+  const tl = {};
+  rows.forEach((r,i)=>{ tl[(r.time||('#'+(i+1))).split(',').pop().trim()] = i+1; });
+  makeChart('c4','line',tl,{plugins:{legend:{display:false}},elements:{line:{tension:.3,borderColor:'#38bdf8'},point:{radius:3}},scales:{x:{ticks:{font:{size:10}},grid:{display:false}},y:{ticks:{stepSize:1},grid:{color:'#334155'}}}});
+  // แก้สีเส้น line
+  if(charts['c4']){charts['c4'].data.datasets[0].borderColor='#38bdf8';charts['c4'].data.datasets[0].backgroundColor='rgba(56,189,248,.15)';charts['c4'].data.datasets[0].fill=true;charts['c4'].update();}
+
+  // ตาราง
+  const tb=document.querySelector('#tbl tbody'); tb.innerHTML='';
+  rows.forEach(r=>{
+    const tr=document.createElement('tr');
+    tr.innerHTML=`<td class="name">${esc(r.name)}<br><span class="id">${esc(r.id)}</span></td>`+
+                 `<td>${esc(r.ob)}</td><td>${esc(r.cause)}</td><td>${esc(r.sol)}</td>`;
+    tb.appendChild(tr);
+  });
+  document.getElementById('rowCount').textContent=rows.length;
+}
+function esc(s){return String(s||'').replace(/[&<>]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;'}[c]));}
+
+/* ============================================================
+   4) ดึงข้อมูลสดผ่าน JSONP (เลี่ยง CORS)
+   ============================================================ */
+function setLive(ok,msg){
+  document.getElementById('pulse').className='pulse'+(ok?'':' off');
+  document.getElementById('liveText').textContent=msg;
+}
+window.__onGasData=function(res){
+  if(!res || !res.ok){ setLive(false,'ดึงข้อมูลไม่สำเร็จ'); return; }
+  render(res.rows||[]);
+  setLive(true,'เชื่อมต่อสด');
+  const d=res.updated?new Date(res.updated):new Date();
+  document.getElementById('updated').textContent=d.toLocaleString('th-TH');
+};
+function loadData(){
+  if(!GAS_URL || GAS_URL.indexOf('PASTE_')===0){
+    // ยังไม่ได้ตั้งค่า → ใช้ข้อมูลสำรอง
+    document.getElementById('banner').style.display='block';
+    document.getElementById('banner').innerHTML=
+      'โหมดตัวอย่าง: ยังไม่ได้ใส่ URL ของ Web App — แก้ตัวแปร <b>GAS_URL</b> ในไฟล์นี้ให้เป็น URL ที่ได้จากการ Deploy <b>Code.gs</b> แล้วข้อมูลจะเชื่อมสดอัตโนมัติ';
+    setLive(false,'โหมดตัวอย่าง (ข้อมูลสำรอง)');
+    render(FALLBACK);
+    document.getElementById('updated').textContent=new Date().toLocaleString('th-TH');
+    return;
+  }
+  setLive(true,'กำลังดึงข้อมูล…');
+  const old=document.getElementById('gasScript'); if(old) old.remove();
+  const s=document.createElement('script');
+  s.id='gasScript';
+  s.src=GAS_URL+(GAS_URL.indexOf('?')>-1?'&':'?')+'callback=__onGasData&t='+Date.now();
+  s.onerror=()=>{ setLive(false,'เชื่อมต่อ Web App ไม่ได้'); render(FALLBACK); };
+  document.body.appendChild(s);
+}
+
+loadData();
+setInterval(loadData, AUTO_REFRESH_MS);
+</script>
+</body>
+</html>
